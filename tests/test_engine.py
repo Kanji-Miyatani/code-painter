@@ -3,6 +3,7 @@ import os
 import sys
 
 import numpy as np
+from scipy.ndimage import gaussian_filter
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
 from shapes import PROFILES, blob, crown, disc as disc_, flower, leaf, trumpet, turned  # noqa: E402
@@ -178,6 +179,16 @@ def test_ink_has_a_floor_and_frame_leaves_a_margin():
 
 def test_oil_strokes_vary_in_warmth_more_than_in_light():
     s = Canvas(400, 400, 1, 1); s.paint(1, size=24, grey=1, white=1); a = np.exp(-s.C)[50:350, 50:350]; assert (a[..., 0] - a[..., 2]).std() > .6 * a.mean(2).std() and (a[..., 0] - a[..., 2]).std() > .015
+
+
+def test_oil_furrows_break_up_and_strokes_differ_in_light():
+    s = Canvas(500, 300, 1, 1); s.paint(1, size=30, flow=0., broken=0, white=1); h = (s.T - gaussian_filter(s.T, 3))[40:260, 40:460]; assert (h[:, :-10] * h[:, 10:]).mean() < .25 * h.var()
+    s = Canvas(400, 400, 1, 1); s.paint(1, size=24, grey=1, white=1); a = np.exp(-s.C)[50:350, 50:350].mean(2); assert .028 < gaussian_filter(a, 5).std() < .06
+
+
+def test_thin_oil_catches_on_the_weave_and_smooth_settings_calm_it():
+    s = Canvas(300, 300, 1, 1); s.paint(1, 'thin', size=30, load=.15, umber=1); a, c = s.A[30:270, 30:270], s.cloth[30:270, 30:270]; assert np.corrcoef(a.ravel(), c.ravel())[0, 1] > .5
+    f = lambda **k: (lambda q: q.paint(1, size=24, grey=1, white=1, **k) and gaussian_filter(np.exp(-q.C)[50:250, 50:250].mean(2), 5).std())(Canvas(300, 300, 1, 1)); assert f(uneven=.1, steal=.2, broken=.03) < .6 * f()
 
 
 def test_view_puts_farther_things_higher_and_smaller():

@@ -16,7 +16,7 @@ def scene(seed=1, Z=None):
     f = s.parts(P, gap=0); fs = s.form(f, light=(-.6, -.6, .5))
     # 落ち影: 物の色を少し含んだ寒色。物に近いほど濃い
     cast = (s.shift(jar, 120, 60) | s.shift(f.mask, 56, 34)) & (s.y > top + 26) & ~jar & ~f.mask; s.paint(cast, size=(30, 16), flow=.12, edge=.4, ultra=.55, umber=.45, madder=.12, white=.30 + .25 * ramp(500, 900, s.x))
-    s.paint(jar, size=(54, 28, 14), cobalt=.75 - .2 * sh, ultra=.15 + .9 * sh, teal=.25, umber=.55 * ramp(.6, 1, sh), white=.75 * ramp(.55, 0, sh))
+    s.paint(jar, size=(54, 28, 14), flow=np.arctan2(1, k * np.interp(s.y, cy, np.gradient(w, cy))) + .10 * s.noise(110), broken=.055, cobalt=.75 - .2 * sh, ultra=.15 + .9 * sh, teal=.25, umber=.55 * ramp(.6, 1, sh), white=.75 * ramp(.55, 0, sh))
     s.paint(s.mask(np.stack([335 + 58 * np.cos(h * 6.4), 214 + 13 * np.sin(h * 6.4)], 1)), size=11, flow=0., ultra=1, umber=.8, ink=.3)
     s.paint(f, size=(38, 20, 10), flow=s.along(f, around=True), yellow=1 - .55 * fs, white=.42 * ramp(.5, 0, fs), ochre=.25 + .8 * fs, sap=.75 * ramp(.35, .9, fs), orange=.25 * ramp(.3, .6, fs), umber=.35 * ramp(.75, 1, fs), coral=.35 * ramp(.6, .95, fs))
     # 最後に、光を数えるほどだけ厚く置く
