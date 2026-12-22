@@ -177,8 +177,16 @@ def test_ink_has_a_floor_and_frame_leaves_a_margin():
     s.frame(24); assert np.asarray(s.image())[:10].mean() > 190
 
 
-def test_oil_strokes_vary_in_warmth_more_than_in_light():
-    s = Canvas(400, 400, 1, 1); s.paint(1, size=24, grey=1, white=1); a = np.exp(-s.C)[50:350, 50:350]; assert (a[..., 0] - a[..., 2]).std() > .6 * a.mean(2).std() and (a[..., 0] - a[..., 2]).std() > .015
+def test_oil_colour_shifts_follow_the_mixed_pigments():
+    chroma = lambda a: a.max(2) - a.min(2)
+    def link(**pig): s = Canvas(400, 400, 1, 1); s.paint(1, size=24, broken=.15, residue=0, warm=0, **pig); a = np.stack([gaussian_filter(np.exp(-s.C)[50:350, 50:350, c], 4) for c in range(3)], 2); return np.corrcoef(a.mean(2).ravel(), chroma(a).ravel())[0, 1]
+    assert link(cobalt=1, white=1.5) < -.3 and link(umber=1, ochre=1) > .3      # 空は明るい筆ほど白っぽく、茶の壁は明るい筆ほど鮮やか
+
+
+def test_wide_oil_areas_are_calmer_and_keep_no_bare_patches():
+    def spread(wide, seed): s = Canvas(600, 600, seed, .8); s.paint(1 if wide else (abs(s.x - 300) < 72) & (abs(s.y - 300) < 72), size=16, cobalt=1, white=1, ochre=.5); w = (slice(196, 284),) * 2; return np.stack([gaussian_filter(np.exp(-s.C[..., c]), 3) for c in range(3)], 2)[w].std((0, 1)).mean()
+    assert np.mean([spread(True, i) for i in range(4)]) < .85 * np.mean([spread(False, i) for i in range(4)])
+    for i in range(4): s = Canvas(400, 400, i, 1); s.paint(1, size=30, white=1, cobalt=.3); assert gaussian_filter(s.A, 4)[30:370, 30:370].min() > .3
 
 
 def test_oil_furrows_break_up_and_strokes_differ_in_light():
