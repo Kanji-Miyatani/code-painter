@@ -13,32 +13,32 @@
 
 ## モデルごとの出力
 
-同じ依頼文を、3つのモデルに1回ずつ描かせた結果です。人の手直しは入れていません。画像の下のリンクから、モデルが書いたコードをそのまま読めます。
+同じ依頼文を、Claude の3つのモデル（**Haiku 5.5・Sonnet 5.6・Opus 5.6**）に1回ずつ描かせた結果です（2026年12月）。人の手直しは入れていません。画像の下のリンクから、モデルが書いたコードをそのまま読めます。
 
 ### 「夏の海辺の、丘の上に立つ灯台を水彩画で描いて」
 
-| Haiku | Sonnet | Opus |
+| Haiku 5.5 | Sonnet 5.6 | Opus 5.6 |
 |:---:|:---:|:---:|
-| <img src="examples/models/lighthouse_haiku.webp" width="270" alt="灯台（Haiku）"> | <img src="examples/models/lighthouse_sonnet.webp" width="270" alt="灯台（Sonnet）"> | <img src="examples/models/lighthouse_opus.webp" width="270" alt="灯台（Opus）"> |
+| <img src="examples/models/lighthouse_haiku.webp" width="270" alt="灯台（Haiku 5.5）"> | <img src="examples/models/lighthouse_sonnet.webp" width="270" alt="灯台（Sonnet 5.6）"> | <img src="examples/models/lighthouse_opus.webp" width="270" alt="灯台（Opus 5.6）"> |
 | [コード 53行・3.8KB](examples/models/lighthouse_haiku.py)、5回描画 | [コード 136行・9.7KB](examples/models/lighthouse_sonnet.py)、4回描画 | [コード 69行・11.2KB](examples/models/lighthouse_opus.py)、5回描画 |
 
 ### 「窓辺に置いた青い水差しと赤い林檎を油絵で描いて」
 
-| Haiku | Sonnet | Opus |
+| Haiku 5.5 | Sonnet 5.6 | Opus 5.6 |
 |:---:|:---:|:---:|
-| <img src="examples/models/jug_haiku.webp" width="270" alt="水差しと林檎（Haiku）"> | <img src="examples/models/jug_sonnet.webp" width="270" alt="水差しと林檎（Sonnet）"> | <img src="examples/models/jug_opus.webp" width="270" alt="水差しと林檎（Opus）"> |
+| <img src="examples/models/jug_haiku.webp" width="270" alt="水差しと林檎（Haiku 5.5）"> | <img src="examples/models/jug_sonnet.webp" width="270" alt="水差しと林檎（Sonnet 5.6）"> | <img src="examples/models/jug_opus.webp" width="270" alt="水差しと林檎（Opus 5.6）"> |
 | [コード 40行・3.2KB](examples/models/jug_haiku.py)、3回描画 | [コード 87行・7.1KB](examples/models/jug_sonnet.py)、4回描画 | [コード 56行・10.0KB](examples/models/jug_opus.py)、6回描画 |
 
 ### 「雪の降る日の五重塔を、浮世絵風の木版画で描いて」
 
-| Haiku | Sonnet | Opus |
+| Haiku 5.5 | Sonnet 5.6 | Opus 5.6 |
 |:---:|:---:|:---:|
-| <img src="examples/models/pagoda_haiku.webp" width="270" alt="五重塔（Haiku）"> | <img src="examples/models/pagoda_sonnet.webp" width="270" alt="五重塔（Sonnet）"> | <img src="examples/models/pagoda_opus.webp" width="270" alt="五重塔（Opus）"> |
+| <img src="examples/models/pagoda_haiku.webp" width="270" alt="五重塔（Haiku 5.5）"> | <img src="examples/models/pagoda_sonnet.webp" width="270" alt="五重塔（Sonnet 5.6）"> | <img src="examples/models/pagoda_opus.webp" width="270" alt="五重塔（Opus 5.6）"> |
 | [コード 45行・2.9KB](examples/models/pagoda_haiku.py)、3回描画 | [コード 179行・13.5KB](examples/models/pagoda_sonnet.py)、3回描画 | [コード 67行・13.2KB](examples/models/pagoda_opus.py)、4回描画 |
 
 ### 比べてわかること
 
-| | Haiku | Sonnet | Opus |
+| | Haiku 5.5 | Sonnet 5.6 | Opus 5.6 |
 |---|---|---|---|
 | 3枚にかかった時間 | 約10分 | 約17分 | 約31分 |
 | コードの合計 | 10KB | 30KB | 34KB |
@@ -47,7 +47,7 @@
 
 - 1題につき1回だけの結果です。同じモデルでも、毎回この出来になるとは限りません。
 - 時間は、3つのモデルを4コアの1台で同時に動かしたときの値です。単独で動かす場合とは変わります。「回描画」は、下描きから仕上げまでに描くコマンドを動かした回数で、エラーで止まった回も含みます。
-- 描かせた後に、下の空が塔に透ける不具合と木版の遅さを道具側で直しました。画像は、モデルが書いたコードを変えずに、いまの版で描き直したものです。目立って変わったのは、塔が白くなった Haiku の灯台です。
+- 描かせた後に、下の空が塔に透ける不具合と木版の遅さを道具側で直しました。画像は、モデルが書いたコードを変えずに、いまの版で描き直したものです。目立って変わったのは、塔が白くなった Haiku 5.5 の灯台です。
 
 ## 画材ごとの見本
 
@@ -154,7 +154,7 @@ def scene(seed=1, Z=None):
 
 ## トークンはどれだけ減るか
 
-水彩で、同じ依頼（金魚2匹、1200×800のWebP）を、同じモデルの別々のエージェントに、スキルなしとありで1回ずつ描かせた結果です。
+水彩で、同じ依頼（金魚2匹、1200×800のWebP）を、同じモデル（Opus 5.6）の別々のエージェントに、スキルなしとありで1回ずつ描かせた結果です。
 
 | | スキルなし | スキルあり | 差 |
 |---|---|---|---|
