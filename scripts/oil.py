@@ -15,9 +15,10 @@ PIGMENTS = {k: density(v) for k, v in dict(
     sienna=(138, 64, 34), umber=(74, 52, 40), leaf=(134, 166, 62), sap=(82, 98, 40), green=(26, 92, 72), teal=(20, 104, 116), cerulean=(74, 152, 192), cobalt=(42, 84, 168), ultra=(34, 38, 106),
     violet=(88, 52, 116), grey=(124, 120, 120), ink=(30, 28, 34)).items()}
 
-# 筆づかい。load:絵の具の量 length:筆幅の何倍引くか bristle:毛筋の強さ broken:一筆ごとの色のずれ pick:下の色を拾う強さ cover:埋める割合
+# 筆づかい。load:絵の具の量 length:筆幅の何倍引くか bristle:毛筋の強さ broken:一筆ごとの色のずれ warm:そのうち暖色・寒色へ振れる倍率 mixed:一筆の中に残る混ざりむら dryout:筆の終わりのかすれ pick:下の色を拾う強さ cover:埋める割合
+COMMON = dict(warm=2.0, mixed=.085, dryout=.75)
 MODES = dict(
-    brush=dict(load=.62, length=4.2, bristle=.55, broken=.055, pick=.010, cover=1., turn=.16),            # ふつうの筆
+    brush=dict(load=.62, length=4.2, bristle=.62, broken=.055, pick=.010, cover=1.05, turn=.16),            # ふつうの筆
     thin=dict(load=.34, length=6., bristle=.35, broken=.03, pick=.004, cover=1.2, turn=.25),              # 薄く溶いた下塗り。布目が見える
     dry=dict(load=.17, length=4.5, bristle=.9, broken=.05, pick=.002, cover=.6, turn=.12),                # かすれ。下の色が筋の間に残る
     knife=dict(load=1.05, length=2.2, bristle=.10, broken=.07, pick=.022, cover=.9, turn=.40),            # ナイフ。平らで縁が立つ
@@ -25,8 +26,9 @@ MODES = dict(
 
 
 @njit(cache=True, fastmath=True)
-def _brush(C, T, A, cloth, allow, seen, P, i0, i1, W, col, load, B, ends, flat, pick, rel, rnd):
-    """P:(筆,点,2) 実px  B:(筆,毛) 毛の高さ  C:色(光を吸う量) T:厚み A:塗られた割合"""
+def _brush(C, T, A, cloth, allow, seen, P, i0, i1, W, col, load, B, ends, flat, pick, rel, rnd, M, mixv, press, dry, tab):
+    """P:(筆,点,2) 実px  B:(筆,毛) 毛の高さ  C:色(光を吸う量) T:厚み A:塗られた割合
+    M:(筆,毛) 混ざり残り mixv:(筆,3) その色の向き press:(筆,3) 入り・抜きの細り、中ほどの揺れ dry:(筆) 終わりまでに減る絵の具 tab:毛先の震え"""
     H, Wd = T.shape; K = B.shape[1]; bc = np.empty((K, 3), np.float32); ld = np.empty(K, np.float32); st = .62
     for i in range(P.shape[0]):
         a, b = i0[i], i1[i]
@@ -37,14 +39,15 @@ def _brush(C, T, A, cloth, allow, seen, P, i0, i1, W, col, load, B, ends, flat, 
         hw = W[i] * .5; nb = min(K, max(3, int(W[i] / rel)))
         for q in range(nb):
             ld[q] = load[i]
-            for c in range(3): bc[q, c] = max(0., col[i, c] * (1. + .16 * (B[i, q] - .5) * (1. - flat)))
+            for c in range(3): bc[q, c] = max(0., col[i, c] * (1. + .16 * (B[i, q] - .5) * (1. - flat)) + mixv[i, c] * M[i, q])
         d = 0.; k = a; seg = np.hypot(P[i, k + 1, 0] - P[i, k, 0], P[i, k + 1, 1] - P[i, k, 1]); s0 = 0.
         while d < L:
             while d > s0 + seg and k < b - 1: s0 += seg; k += 1; seg = np.hypot(P[i, k + 1, 0] - P[i, k, 0], P[i, k + 1, 1] - P[i, k, 1])
             f = min(1., (d - s0) / (seg + 1e-6)); x = P[i, k, 0] + (P[i, k + 1, 0] - P[i, k, 0]) * f; y = P[i, k, 1] + (P[i, k + 1, 1] - P[i, k, 1]) * f
             k0 = max(a, k - 1); k2 = min(b, k + 2)                                                                           # 節での向きをならし、曲がり目に筋を出さない
             tx = (P[i, k + 1, 0] - P[i, k0, 0]) / (k + 1 - k0) * (1 - f) + (P[i, k2, 0] - P[i, k, 0]) / (k2 - k) * f; ty = (P[i, k + 1, 1] - P[i, k0, 1]) / (k + 1 - k0) * (1 - f) + (P[i, k2, 1] - P[i, k, 1]) / (k2 - k) * f
-            n = np.hypot(tx, ty) + 1e-6; nx = -ty / n; ny = tx / n; u = d / L; v = -hw
+            n = np.hypot(tx, ty) + 1e-6; nx = -ty / n; ny = tx / n; u = d / L
+            hw = W[i] * .5 * (1. - press[i, 0] * max(0., 1. - u / .22)**2 - press[i, 1] * max(0., (u - .6) / .4)**1.6 + press[i, 2] * np.sin(u * 5.3 + i)); v = -hw
             while v <= hw:
                 px = int(x + nx * v + .5); py = int(y + ny * v + .5); r = v / hw; v += st
                 if px < 0 or py < 0 or px >= Wd or py >= H or seen[py, px] == i + 1: continue
@@ -54,13 +57,14 @@ def _brush(C, T, A, cloth, allow, seen, P, i0, i1, W, col, load, B, ends, flat, 
                 if gg <= 0: continue
                 seen[py, px] = i + 1
                 h = ld[q] * (.35 + 1.3 * bb) if flat < .5 else ld[q]
-                cov = (h * 2.6 + (cloth[py, px] - 1.) * (1. - min(1., T[py, px] * 1.2)) * .9 + .12) / .30
+                h *= 1. + (1. - .6 * flat) * (.50 * tab[(q * 61 + i * 17) % 4001] + .30 * tab[(q * 7 + i * 5 + int(d / rel * .13) * 131) % 4001])                          # 毛先の震え。畝がとぎれて細かく立つ
+                cov = (h * 2.6 + (cloth[py, px] - 1.) * (1. - min(.72, T[py, px] * .9)) * 1.15 + .12) / .30
                 cov = min(1., cov) * min(1., gg / 1.4) * min(1., (hw + .5 - abs(v - st)) / 1.2) * min(1., allow[py, px])            # 縁は1〜2画素かけて薄くする
                 if cov <= 0: continue
                 for c in range(3): old = C[py, px, c]; C[py, px, c] = old + (bc[q, c] - old) * cov; bc[q, c] += (old - bc[q, c]) * pick * A[py, px]
                 rim = 1. + (.55 + .5 * flat) * max(0., abs(r) - .72) / .28 + .7 * max(0., u - .86) / .14                       # 筆の両わきと抜きに絵の具が寄る
                 T[py, px] = T[py, px] * (1. - .62 * cov) + cov * h * rim; A[py, px] += (1. - A[py, px]) * cov
-            for q in range(nb): ld[q] *= 1. - st * .30 / L
+            for q in range(nb): ld[q] *= 1. - st * dry[i] * (.5 + 1.2 * u) / L
             d += st
 
 
@@ -72,7 +76,7 @@ class Canvas(Base):
         super().__init__(w, h, seed, Z); rp = np.random.default_rng([seed, 9]); g = lambda a, b: gaussian_filter(rp.standard_normal((s.h, s.w)).astype('float32'), (a, b)); p = max(2.6, 2.9 * s.Z)
         yy, xx = np.mgrid[0:s.h, 0:s.w].astype('float32'); n1, n2 = g(9 * s.Z, 1.2), g(1.2, 9 * s.Z); n1, n2 = n1 / n1.std(), n2 / n2.std()
         a, b = np.abs(np.cos(np.pi * (xx / p + .10 * n1))), np.abs(np.cos(np.pi * (yy / p + .10 * n2))); over = .5 + .5 * np.sign(np.cos(np.pi * np.floor(xx / p + .5)) * np.cos(np.pi * np.floor(yy / p + .5)))
-        s.cloth = np.clip(np.maximum(a * (.62 + .38 * over + .10 * n1), b * (1 - .38 * over + .10 * n2)), 0, 1).astype('float32'); s.weave = weave
+        n3 = g(1.6 * s.Z, 1.6 * s.Z); n3 = n3 / n3.std(); s.cloth = np.clip(np.maximum(np.maximum(a * (.62 + .38 * over + .10 * n1), b * (1 - .38 * over + .10 * n2)), .50 + .22 * n3), 0, 1).astype('float32'); s.weave = weave   # 織り目のすき間は、所々しか開いていない
         base = s.mix(**(ground if isinstance(ground, dict) else {ground: 1})) if ground else 0; v = s.noise(150); v2 = g(.9, 7 * s.Z); s.C = (np.ones((s.h, s.w, 3), 'float32') * density((244, 238, 224)) + base * (tone * (1 + .16 * v + .5 * v2 / v2.std() * .16) * (1.12 - .24 * s.cloth))[..., None]).astype('float32')
         s.T = np.zeros((s.h, s.w), 'float32'); s.A = np.zeros((s.h, s.w), 'float32'); s._kw = {}
 
@@ -96,8 +100,8 @@ class Canvas(Base):
         size: 筆幅。(48, 20, 9) のように渡すと、大きい筆で全体を置き、細い筆は形がまだ合っていない所だけに入れる
         flow: 筆の向き（角度。数か画像）。省くと形に沿う   edge: 形からのはみ出し（筆幅に対する割合。0でぴったり、大きいほど縁が消える）
         mode: brush / thin / dry / knife / soft   detail: 細い筆を入れる色の差のしきい値   over: ほかの画材と書き方をそろえるためだけの引数（油絵はいつも下を隠す）"""
-        o = dict(MODES[mode]); pig = {k: kw.pop(k) for k in list(kw) if k in PIGMENTS}; o.update(kw); one = np.ones((s.h, s.w), 'float32'); goal = s.mix(**{k: np.asarray(v, 'float32') * one for k, v in pig.items()})
-        M = (m.mask if isinstance(m, Parts) else np.asarray(m, 'float32') * one > .5); th = np.asarray(s.along(m) if flow is None else flow, 'float32') * one; sizes = size if isinstance(size, (tuple, list)) else (size,)
+        o = dict(COMMON, **MODES[mode]); pig = {k: kw.pop(k) for k in list(kw) if k in PIGMENTS}; o.update(kw); one = np.ones((s.h, s.w), 'float32'); goal = s.mix(**{k: np.asarray(v, 'float32') * one for k, v in pig.items()})
+        M = (m.mask if isinstance(m, Parts) else np.asarray(m, 'float32') * one > .5); th = np.asarray(getattr(m, 'flow', None) if flow is None and hasattr(m, 'flow') else s.along(m) if flow is None else flow, 'float32') * one; sizes = size if isinstance(size, (tuple, list)) else (size,)
         if not M.any(): return s
         out = edt(~M) / s.Z; ins = edt(M) / s.Z
         for j, w in enumerate(sizes):
@@ -113,7 +117,7 @@ class Canvas(Base):
         """一筆ずつ置く。paths は点の列の列（点が1つなら短いひと押し）。ハイライト・枝・草など、数を絞った決めの筆に
         width: 太さ。数1つか、一筆に1つずつの列   taper: 終わりの太さの割合（.3 で先細り）"""
         if np.ndim(width) and len(width) != len(paths): raise ValueError(f'touch の太さは一筆に1つずつ渡す（筆 {len(paths)} 本に対して太さ {len(width)} 個）。一筆の中で細くするなら taper=.3')
-        o = dict(MODES[mode], broken=.03, pick=.004); pig = {k: kw.pop(k) for k in list(kw) if k in PIGMENTS}; w1 = kw.pop('taper', 1.); o.update(kw); one = np.ones((s.h, s.w), 'float32'); goal = s.mix(**{k: np.asarray(v, 'float32') * one for k, v in pig.items()}); K = 14; Q = []; o = dict(dict(rag=.35, round=.9 if mode != 'knife' else .3), **o)
+        o = dict(dict(COMMON, warm=1.2, mixed=.04, dryout=.6), **dict(MODES[mode], broken=.03, pick=.004)); pig = {k: kw.pop(k) for k in list(kw) if k in PIGMENTS}; w1 = kw.pop('taper', 1.); o.update(kw); one = np.ones((s.h, s.w), 'float32'); goal = s.mix(**{k: np.asarray(v, 'float32') * one for k, v in pig.items()}); K = 14; Q = []; o = dict(dict(rag=1.1, round=.45 if mode != 'knife' else .2, point=1.5), **o)
         for P in paths:
             P = np.atleast_2d(np.asarray(P, float))
             if len(P) == 1: a = s.r.uniform(-.7, .3); P = np.concatenate([P - np.array([[math.cos(a), math.sin(a)]]) * width * .6, P + np.array([[math.cos(a), math.sin(a)]]) * width * .6])
@@ -133,7 +137,8 @@ class Canvas(Base):
     def _lay(s, q, Q, w, col, th, allow, order, o):
         n = len(q); K = 14; r = s.r; w = np.asarray(w, float) * (r.uniform(.72, 1.18, n) if Q is None else 1.) * np.ones(n); i0, i1 = np.zeros(n, int), np.full(n, K - 1)
         lum = np.exp(-col.mean(1)); load = o['load'] * (.55 + .75 * lum) * r.uniform(.8, 1.2, n)                       # 暗い色は薄く、明るい色は厚く
-        col = np.clip(col + r.normal(0, o['broken'], (n, 1)) * (.5 + col) + r.normal(0, o['broken'] * .7, (n, 3)) * (.35 + col), 0, 4)   # 一筆ごとに色をわずかにずらす
+        wc = np.array([-.62, .06, .80]); b = o['broken']; m_ = .30 + col.mean(1, keepdims=True); mv = r.normal(0, 1, (n, 1)) * wc * m_ * o['mixed'] + r.normal(0, .5, (n, 3)) * m_ * o['mixed']            # 混ざりきらずに筆に残る色
+        col = np.clip(col + r.normal(0, b, (n, 1)) * (.5 + col) + r.normal(0, b * .6, (n, 3)) * (.35 + col) + r.normal(0, b * o['warm'], (n, 1)) * wc * m_, 0, 4)   # 一筆ごとに、明暗はわずかに、暖かさ・冷たさは大きくずらす
         if Q is None:                                                                                                   # 向きの場をたどって筆の通り道をつくる
             L = w * o['length'] * np.exp(r.normal(-.05, .32, n)) / (K - 1); Q = np.zeros((n, K, 2)); mid = K // 2; Q[:, mid] = q; t0 = s._at(th, q) + r.normal(0, o['turn'], n); flip = np.where(r.random(n) < .5, 0, np.pi) if order is not None else 0
             for sg, rng in ((1, range(mid + 1, K)), (-1, range(mid - 1, -1, -1))):
@@ -146,12 +151,13 @@ class Canvas(Base):
             back = flip > 0; Q[back] = Q[back][:, ::-1]; i0, i1 = np.where(back, K - 1 - i1, i0), np.where(back, K - 1 - i0, i1)
             if order: k = np.argsort(lum + r.normal(0, .22, n)); q, Q, w, col, load, i0, i1 = q[k], Q[k], w[k], col[k], load[k], i0[k], i1[k]   # 暗い色から明るい色へ
         N = 40; B = gaussian_filter(r.standard_normal((n, N)), (0, .75)); B = np.clip(.5 + o['bristle'] * .55 * B / B.std(), 0, 1.3).astype('float32'); E = np.clip(np.abs(gaussian_filter(r.standard_normal((n, N)), (0, .9))) * 1.1 * o.get('rag', 1.), 0, 1).astype('float32')
-        _brush(s.C, s.T, s.A, s.cloth, allow.astype('float32'), np.zeros((s.h, s.w), np.int32), (Q * s.Z).astype('float32'), i0, i1, (w * s.Z).astype('float32'), col.astype('float32'), load.astype('float32'), B, E, 1. if o['bristle'] < .15 else 0., o['pick'] / s.Z**2, 1.5 * s.Z, o.get('round', .25))
+        MX = gaussian_filter(r.standard_normal((n, N)), (0, 1.6)); MX = (MX / MX.std()).astype('float32'); pr = np.stack([r.uniform(.05, .5, n), r.uniform(0, .55, n) * o.get('point', 1.), r.normal(0, .06, n)], 1).astype('float32'); dy = np.clip(r.normal(o['dryout'], .25, n), .1, 1.6).astype('float32'); tab = np.clip(r.standard_normal(4001), -1.7, 2.2).astype('float32')
+        _brush(s.C, s.T, s.A, s.cloth, allow.astype('float32'), np.zeros((s.h, s.w), np.int32), (Q * s.Z).astype('float32'), i0, i1, (w * s.Z).astype('float32'), col.astype('float32'), load.astype('float32'), B, E, 1. if o['bristle'] < .15 else 0., o['pick'] / s.Z**2, 1.25 * s.Z, o.get('round', .25), MX, mv.astype('float32'), pr, dy, tab)
 
     def image(s, paper=None, alpha=False, light=(-.62, -.70), relief=1.):
         """斜め上からの光で、絵の具の盛り上がりと布目を見せる"""
         from PIL import Image
-        h = gaussian_filter(s.T, .55 * s.Z**.5) * 2.6 * s.Z + s.cloth * s.weave * np.exp(-2.2 * s.T) * s.Z * .8; gy, gx = np.gradient(h); d = (gx * light[0] + gy * light[1]) * .30 * relief / s.Z**.5
-        shade = 1 + np.where(d > 0, .55, .75) * np.tanh(d); gloss = np.clip(np.tanh(d) - .42, 0, 1)**2 * .5; R = np.clip(np.exp(-s.C) * shade[..., None] + gloss[..., None], 0, 1)
+        h = (gaussian_filter(s.T, .36 * s.Z) * 2.3 + gaussian_filter(s.T, 1.5 * s.Z) * 1.2) * s.Z + s.cloth * s.weave * np.exp(-1.0 * s.T) * s.Z * 1.0; gy, gx = np.gradient(h); d = (gx * light[0] + gy * light[1]) * .46 * relief / s.Z**.5
+        shade = 1 + np.where(d > 0, .42, .62) * np.tanh(d); gloss = np.clip(np.tanh(d) - .42, 0, 1)**2 * .45; R = np.clip(np.exp(-s.C) * shade[..., None] + gloss[..., None], 0, 1)
         if alpha: return Image.fromarray((np.concatenate([R, np.clip(s.A * 1.4, 0, 1)[..., None]], 2) * 255 + .5).astype('uint8'), 'RGBA')
         return Image.fromarray((R * 255 + .5).astype('uint8'))

@@ -5,10 +5,11 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
-from shapes import PROFILES, blob, disc as disc_, flower, leaf, trumpet, turned  # noqa: E402
+from shapes import PROFILES, blob, crown, disc as disc_, flower, leaf, trumpet, turned  # noqa: E402
 from oil import Canvas  # noqa: E402
+from space import Lathe, View  # noqa: E402
 from watercolor import PIGMENTS, Sheet, density, edt, ramp  # noqa: E402
-from woodblock import Block  # noqa: E402
+from woodblock import WOOD, Block  # noqa: E402
 
 
 def disc(s, x=100, y=100, R=60): return (s.x - x)**2 + (s.y - y)**2 < R * R
@@ -147,3 +148,85 @@ def test_trumpet_throat_is_closed_and_tube_stays_behind():
 
 def test_heart_leaf_has_lobes_behind_its_base():
     p = leaf(np.random.default_rng(1), 100, 100, 80, 0., .9, heart=True)['P']; assert p[:, 0].min() < 80 and 170 < p[:, 0].max() < 190 and 60 < np.ptp(p[:, 1]) < 85
+
+
+def test_trace_goes_around_the_shape_at_any_scale():
+    for Z in (.6, 1.5):
+        s = Sheet(300, 300, 1, Z); L = s.trace(disc(s, 150, 150, 80), keep=1.); q = np.concatenate(L); d = np.hypot(q[:, 0] - 150, q[:, 1] - 150)
+        assert len(L) > 1 and abs(np.median(d) - 80) < 4 and np.ptp(q[:, 0]) > 140 and np.ptp(q[:, 1]) > 140
+
+
+def test_pencil_shows_on_the_paper_and_margin_clears_the_border():
+    s = Sheet(300, 300, 1, 1); s.pencil([[(60, 150), (240, 150)]]); assert s.D[140:161, 100:200].max() > .4 and s.D[:100].max() == 0
+    s.paint(1, 'wash', red=.4); s.margin(20); assert s.D[:8].max() < .02 and s.D[150, 60:240].mean() > .1
+
+
+def test_layers_leave_steps_inside_the_shape():
+    m = lambda s: s.mask([(40, 40), (260, 40), (260, 260), (40, 260)], wobble=0); q = []
+    for n in (1, 3): s = Sheet(300, 300, 2, 1); s.paint(m(s), layers=n, gran=0, umber=.5); q.append(s.blur(s.D.mean(2), 3)[60:240, 60:240].std())
+    assert q[1] > 2 * q[0]
+
+
+def test_ragged_edge_breaks_only_near_the_outline():
+    s = Sheet(300, 300, 1, 1); m = s.mask([(40, 40), (260, 40), (260, 260), (40, 260)], wobble=0); s.paint(m, ragged=1., gran=0, red=.5); D = s.D.sum(2); rim = m & (edt(m) < 8); assert (D[rim] < .02).mean() > .05 and (D[edt(m) > 25] > .1).all()
+
+
+def test_ink_has_a_floor_and_frame_leaves_a_margin():
+    s = Block(300, 300, 1, 1); s.paint(1, ink=3); assert 25 < np.asarray(s.image()).mean() < 75
+    s.frame(24); assert np.asarray(s.image())[:10].mean() > 190
+
+
+def test_oil_strokes_vary_in_warmth_more_than_in_light():
+    s = Canvas(400, 400, 1, 1); s.paint(1, size=24, grey=1, white=1); a = np.exp(-s.C)[50:350, 50:350]; assert (a[..., 0] - a[..., 2]).std() > .6 * a.mean(2).std() and (a[..., 0] - a[..., 2]).std() > .015
+
+
+def test_view_puts_farther_things_higher_and_smaller():
+    s = Sheet(600, 400, 1, 1); v = View(s, 160, eye=1.6, f=1.); a, b = v(0, 8), v(0, 30); assert a[1] > b[1] > 160 and abs(v(0, 12, 1.6)[1] - 160) < 1e-6 and v.px(8, 1) > 3 * v.px(30, 1)
+    y, x = 300, 420; X, Y = float(v.X[y, x]), float(v.Y[y, x]); assert np.allclose(v(X, Y), (x, y), atol=1.5)
+
+
+def test_house_shows_only_facing_sides_and_shades_away_from_the_sun():
+    s = Sheet(800, 500, 1, 1); v = View(s, 220, eye=1.8, sun=(-.8, -.2, .5)); F, sh = v.house(0, 25, 9, 6, 3, rot=-.6); d = {f['name']: f['shade'] for f in F}; assert set(d) == {'wall', 'gable', 'roof'} and len([f for f in F if f['name'] != 'roof']) == 2 and d['gable'] > d['wall'] + .3
+    assert sh[:, 0].max() > max(np.array(f['P'])[:, 0].max() for f in F if f['name'] != 'roof')                 # 光は左から。影は右へ伸びる
+
+
+def test_lumps_are_lit_from_the_light_side():
+    s = Sheet(500, 500, 1, 1); m, t = s.lumps(crown(s.r, 250, 250, 320, 300), light=(-.7, -.5, .5)); assert t[m & (s.x < 180)].mean() + .12 < t[m & (s.x > 320)].mean()
+    a, b = s.values(t, (.4, .65), 4, 60, m); assert a[b].mean() > .97 and .1 < b[m].mean() < a[m].mean() < .95
+
+
+def test_land_lights_each_slope_by_its_angle_to_the_sun():
+    s = Sheet(600, 400, 1, 1); v = View(s, 300, sun=(-.8, -.1, .5)); H = v.peaks(((0, .5, 1.),)); assert H.min() >= 0 and .7 < H.max() < 1.4
+    x = np.linspace(-1, 1, 300); L = v.land(np.tile(1 - np.abs(x), (120, 1)) * 500, (-1500, 1500), (1100, 2700)); m = L['mask']; assert m[:, 300].sum() > 200 and np.nonzero(m)[0].max() <= 301
+    g = 500 / 1500; want = [np.clip(.95 - 1.05 * (-q * g * v.sun[0] + v.sun[2]) / np.hypot(1, g), 0, 1) for q in (1, -1)]; got = [L['shade'][m & k].mean() for k in (s.x < 280, s.x > 320)]; assert np.allclose(got, want, atol=.03) and got[0] + .4 < got[1]      # 左の太陽: 左の斜面が日なた
+
+
+def test_reflection_mirrors_the_picture_below_the_waterline():
+    s = Sheet(300, 300, 1, 1); s.paint(s.mask([(100, 60), (160, 60), (160, 150), (100, 150)]), gran=0, umber=.8); s.reflect(150); q = s.D.mean(2); assert q[165:220, 110:150].mean() > .2 and q[165:220, 220:].mean() < .02 and q[262:].mean() < .02
+
+
+def test_hint_names_the_line_where_key_lines_show_through():
+    s = Block(400, 400, 1, 1); s.paint(1, cerulean=.3); s.key(s.mask([(-20, 150), (420, 210), (420, 460), (-20, 460)])); box = s.mask([(120, 100), (280, 100), (280, 300), (120, 300)]); s.paint(box, over=True, red=.5); assert not s.hints
+    s = Block(400, 400, 1, 1); s.key(s.mask([(-20, 150), (420, 210), (420, 460), (-20, 460)])); s.paint(box, red=.5); assert len(s.hints) == 1 and 'over=True' in s.hints[0][1] and s.hints[0][0] > 200
+
+
+def test_lathe_has_round_bands_an_open_mouth_and_a_shadow_side():
+    for Z in (.6, 1.5):
+        s = Sheet(400, 500, 1, Z); o = Lathe(s, 200, 420, 300, 'vase', tilt=.25); b = o.band(.4, .5); low = lambda x: s.y[b & (np.abs(s.x - x) < 2)].max(); assert low(200) - low(200 + .27 * 300) > 6                  # 帯は手前で下がる
+        assert o.mouth.any() and o.shade[o.mask & (s.x < 170)].mean() + .2 < o.shade[o.mask & (s.x > 230)].mean() and not (o.handle() & o.mask).any()
+    s = Sheet(400, 500, 1, 1); s.paint(1, 'wash', cobalt=.6); o = Lathe(s, 200, 420, 300, 'vase'); s.paint(o, yellow=.05); s.paint(o, yellow=.05); assert s.D[o.mask].mean() < .2 < s.D[~o.mask].mean()            # 下の青が抜ける
+    v = View(s, 300, eye=2.); assert v.tilt(20, 0, 10)[0] > 0 > v.tilt(20, 0, 10)[1] and not Lathe(s, 200, 420, 300, (.1, .15), tilt=v.tilt(20, 0, 10)).mouth.any()                                             # 見上げる塔に口は見えない
+
+
+def test_things_stand_on_the_hill():
+    s = Sheet(600, 400, 1, 1); v = View(s, 260, eye=4, sun=(-.7, -.35, .6)); L = v.mound(10, 95, 45, 14); g = L['z'](10, 95); x, y = L['at'](10, 95); assert 9 < g < 19 and np.allclose((x, y), v(10, 95, g)) and L['mask'][int(y) + 3, int(x)] and not L['mask'][int(y) - 25, int(x)]
+    F, _ = v.house(10, 95, 9, 6, 3, z=g); low = max(np.array(f['P'])[:, 1].max() for f in F); assert abs(low - y) < 4 and v.light[0] < 0 and v.light[1] < 0 < v.light[2]                                                   # 家は丘の上に立つ。光は左上・手前
+
+
+def test_small_blocks_reuse_grain_without_moving_the_random_order():
+    a, b = Block(400, 300, 1, 1), Block(400, 300, 1, 1); m = a.mask(blob(a.r, 200, 150, 30)); c = b._calls; b.wood(); assert b._calls - c == WOOD
+    b._calls = a._calls; a.paint(m, red=.5, shift=0); n = a._calls; b.paint(1, red=.5, shift=0); assert n == b._calls and a._kept and not b._kept and np.allclose(a.noise(60), b.noise(60))
+
+
+def test_dabs_take_one_size_per_point():
+    s = Sheet(400, 200, 1, 1); d = s.dabs([(100, 100), (300, 100)], [4, 20], vary=0); assert 3 * d[:, :200].sum() < d[:, 200:].sum()

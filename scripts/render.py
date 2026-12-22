@@ -23,8 +23,15 @@ def main():
     def draw(seed):
         sp = importlib.util.spec_from_file_location('scene_', o.scene); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m.scene(seed, z)
     look = lambda s: s.image(**(dict(paper=paper) if paper else getattr(s, 'preview', {})))
+
+    def report(s, im):                                              # 描き上がりを数字で講評する
+        import numpy as np
+        for n, t in list(dict.fromkeys(s.hints))[:5]: print(f'  講評 {n}行目: {t}')
+        a = np.asarray(im.convert('RGB').resize((240, max(1, 240 * im.height // im.width))), 'float32'); lo, hi = np.percentile(a @ (.30, .59, .11) / 2.55, (3, 97)); v = (np.ptp(a, axis=2) > 145).mean()
+        if hi - lo < 35: print(f'  講評 明暗の幅が狭い（{lo:.0f}〜{hi:.0f}）。見せ場の隣に、いちばん暗い形を足す')
+        if v > .25: print(f'  講評 鮮やかな色が画面の{v:.0%}を占める。広い面には補色か umber を1〜3割混ぜる')
     if o._one:                                                      # 子プロセス: 1枚だけ描く
-        look(draw(int(o._one))).save(f'{stem}.{o._one}.tmp.png'); return
+        s = draw(int(o._one)); im = look(s); im.save(f'{stem}.{o._one}.tmp.png'); os.environ.get('CP_REPORT') and report(s, im); return
     t = time.time()
     from PIL import Image
     if os.path.exists(stem + '.view.jpg'): os.remove(stem + '.view.jpg')      # 失敗したときに古い画像を見ない
@@ -43,10 +50,10 @@ def main():
         except Exception:
             if os.path.exists(o.out): print(f'失敗。{o.out} は前に描いた絵のまま', file=sys.stderr)
             raise
-        s.save(o.out, o.width, o.quality, alpha=o.alpha, paper=paper); im = look(s); view([im] + [crop(im, b) for b in o.crop] + ([five(im)] if o.value else [])); return
-    cpu = os.cpu_count() or 2; jobs = min(len(seeds), o.jobs or max(1, cpu // 2)); env = dict(os.environ, NUMBA_NUM_THREADS=str(max(1, cpu // jobs))); q = list(seeds); run = []; bad = []
+        s.save(o.out, o.width, o.quality, alpha=o.alpha, paper=paper); im = look(s); view([im] + [crop(im, b) for b in o.crop] + ([five(im)] if o.value else [])); report(s, im); return
+    cpu = os.cpu_count() or 2; jobs = min(len(seeds), o.jobs or max(1, cpu // 2)); env = dict(dict(NUMBA_NUM_THREADS=str(max(1, cpu // jobs))), **os.environ); q = list(seeds); run = []; bad = []
     while q or run:                                                 # seed ごとに別プロセスで並列に描く
-        while q and len(run) < jobs: s = q.pop(0); run.append((s, subprocess.Popen([sys.executable, os.path.abspath(__file__), o.scene, '--z', str(z), '--_one', str(s)] + (['--paper', o.paper] if o.paper else []), env=env, stderr=subprocess.PIPE, text=True)))
+        while q and len(run) < jobs: s = q.pop(0); run.append((s, subprocess.Popen([sys.executable, os.path.abspath(__file__), o.scene, '--z', str(z), '--_one', str(s)] + (['--paper', o.paper] if o.paper else []), env=dict(env, CP_REPORT='1' if s == seeds[0] else ''), stderr=subprocess.PIPE, text=True)))
         for s, c in list(run):
             if c.poll() is not None: run.remove((s, c)); bad += [c.stderr.read()] if c.returncode else []
         time.sleep(.1)

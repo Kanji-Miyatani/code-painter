@@ -1,20 +1,21 @@
-"""満開の木: 花のかたまり→筆跡→影の3段。枝は花の中へ薄れて消える"""
+"""満開の木: 花の塊を球の集まりとして光を当て、明・中・影の3つの形で塗る。枝は花の切れ間にだけ見せる"""
 from shapes import *
 from watercolor import *
 
 
 def scene(seed=1, Z=None):
-    s = Sheet(900, 860, seed, Z); r = s.r; bx, by, ty = 430, 810, 610; limbs = [([(bx, by), (bx - 4, 740), (bx + 6, 670), (bx, ty)], 60, 44)]; tips = []
-    for a, l, w in ((-2.25, 280, 27), (-1.6, 340, 29), (-1.0, 300, 27), (-2.6, 210, 13), (-.5, 230, 14)): L, t = grow(r, bx, ty + 6, a, l, w); limbs += L; tips.append(t)
-    inside = 1 - ((s.x - 445) / 350)**2 - ((s.y - 320) / 275)**2; tips = np.concatenate(tips); tips = tips[((tips[:, 0] - 445) / 350)**2 + ((tips[:, 1] - 320) / 275)**2 < .86]
-    puffs = np.concatenate([tips, s.within(inside > .16, 130)]); base = s.dabs(puffs + r.normal(0, 14, puffs.shape), 34, .35, .82, 1.8); base = s.wobble(base, 3, 14); f = s.blur(base, 5)
-    low = ramp(-.1, 1, s.form(s.dabs(puffs, 46, .2), depth=.8) + (s.y - 320) / 700 + .12 * s.noise(60)); n = s.noise(70)
-    s.paint(np.where(s.noise(90, 2) > .4, f, base), 'glaze', hide=.95, rose=.05 + .14 * low, coral=.10 * (1 - low) * ramp(-1, 1, s.noise(150)), violet=.08 * low * ramp(-.5, 1.7, n))
-    # 枝: 上へ行くほど絵の具を薄くし、手前の花で隠す
-    b, e = s.branch(limbs, .05, .02); root = s.mask(smooth([(bx - 74, by + 12), (bx - 38, by - 2), (bx - 26, by - 40), (bx + 28, by - 40), (bx + 42, by - 2), (bx + 84, by + 15), (bx + 30, by + 8), (bx - 20, by + 12)], 6, True)); e = np.where(root & ~b, ramp(bx - 60, bx + 50, s.x), e); b |= root
-    fade = ramp(400, 590, s.y + 16 * s.noise(26)); d1 = s.dabs(s.within(base * (.35 + low), 1300) + r.normal(0, 3, (1300, 2)), 5.2, .45); b = s.tidy(b & ~(d1 & (s.y < 620)) & (s.y > 390 + 30 * s.noise(34)), 150, base)
-    s.paint(d1 & ~(b & (fade > .45)), hide=.9, rose=(.08 + .19 * low + .06 * n).clip(.02), coral=.08 * (1 - low), violet=.05 * low)
-    s.paint(s.dabs(s.within(base * low**2, 520), 3.1, .42) & ~(b & (fade > .45)), rose=.24, madder=.10 * ramp(-.5, 1.5, n), violet=.07 * low)
-    e = e + .1 * n; s.paint(b, hide=1, gran=.55, sienna=fade * (.13 + .17 * e), ultra=fade * (.07 + .22 * e - .06 * n), umber=fade * .1 * e); s.paint(b & (e + .16 * s.noise(20) > .6), gran=.5, ultra=.21 * fade, umber=.26 * fade)
-    g = np.exp(-((s.x - bx - 40) / 190)**2 - ((s.y - by - 14) / 13)**2); s.paint(g + .16 * n > .35, hide=.6, violet=.11 * g, rose=.17 * g); s.paint(s.dabs(np.stack([r.normal(bx + 20, 100, 170), r.normal(by + 14, 7, 170)], 1), 2.2, .3, .5) & ~(b & (s.y < by - 4)), 'dab', hide=.8, rose=.32)
-    return s
+    s = Sheet(900, 860, seed, Z); r = s.r; bx, by = 440, 800
+    B = [b for x, y, w, h, n in ((300, 330, 390, 300, 24), (560, 300, 420, 340, 26), (430, 190, 380, 230, 18), (700, 420, 250, 180, 12), (190, 440, 230, 150, 10)) for b in crown(r, x, y, w, h, n, .19)]
+    C, c = s.lumps(B, rough=.42, size=9); a, d = s.values(c, (.44, .63), 3.5, 60, C); n = s.noise(70); gap = C & (s.noise(34, 3) > 1.15) & (s.y > 400)
+    # 幹と枝: 根元から花の中へ。花の切れ間と下側だけに現れる
+    L = [([(bx, by), (bx - 10, 730), (bx + 8, 660), (bx - 4, 590)], 66, 46)]
+    for q, l, w in ((-2.45, 330, 28), (-1.95, 360, 27), (-1.45, 380, 27), (-1.0, 340, 26), (-.62, 330, 24)): L += grow(r, bx - 2, 604, q, l, w)[0]
+    b, e = s.branch(L, .06, .03); root = s.mask(smooth([(bx - 92, by + 16), (bx - 44, by - 2), (bx - 32, by - 50), (bx + 32, by - 50), (bx + 50, by - 4), (bx + 104, by + 18), (bx + 40, by + 8), (bx - 20, by + 14)], 6, True)); e = np.where(root & ~b, ramp(bx - 60, bx + 50, s.x), e) + .08 * n; b |= root
+    # 地面の影と散った花びら
+    g = s.mask(blob(r, bx + 90, by + 14, 250, 16, .16, .11), wobble=5, size=18); s.paint(g, hide=.5, ragged=.6, violet=.20, cobalt=.16, sap=.05); s.paint(s.dabs(np.stack([r.normal(bx + 40, 170, 260), r.normal(by + 16, 11, 260)], 1), 2.6, .35, .5), 'dab', hide=.8, rose=.30)
+    show = b & (~C | gap | (s.y > 520 + 20 * s.noise(24))); show = s.tidy(show, 420); s.paint(show, hide=1, gran=.5, sienna=.14 + .16 * e, umber=.16 + .16 * e, ultra=.08 + .24 * e); s.paint(show & (e + .16 * s.noise(20) > .58), gran=.4, ultra=.30, umber=.32)
+    # 花: 光の面はほとんど紙の白。中間は桃、影は青紫へ寄せる
+    F = C & ~(show & (s.y > 520)) & ~(gap & b); s.paint(F, hide=.95, ragged=.3, gran=.2, rose=.07, coral=.05 * ramp(-1, 1, n)); s.paint(a & F, gran=.2, ragged=.2, rose=.19 + .04 * n, violet=.04, coral=.03); s.paint(d & F, gran=.25, rose=.13, violet=.10, cobalt=.05, coral=.03)
+    # 花の粒: 境目と縁にだけ。面の中には打たない
+    rim = s.blur(C, 9) * (1 - s.blur(C, 9)) * 4; s.paint(s.dabs(s.within(rim * ramp(1, .4, c), 360), 4.2, .5), 'dab', hide=.9, rose=.13, coral=.05); edge = s.blur(a, 7) * (1 - s.blur(a, 7)) * 4; s.paint(s.dabs(s.within(edge * F, 420), 3.4, .5) & F, 'dab', rose=.24, madder=.05); s.paint(s.dabs(s.within(s.blur(d, 5) * F, 260), 2.8, .45) & F, 'dab', rose=.16, violet=.08)
+    s.paint(s.dabs(np.stack([r.uniform(120, 860, 26), r.uniform(560, 790, 26)], 1), 3., .3, .6) & ~b, 'dab', hide=.9, rose=.22); return s

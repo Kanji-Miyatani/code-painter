@@ -112,3 +112,20 @@ def grow(r, x, y, angle, length, width, depth=2, spread=(.4, .85), up=True):
         for i in range(1, 4):
             if k and r.random() < .85: go(*P[i], a + r.choice([-1, 1]) * r.uniform(*spread), l * r.uniform(.42, .64), w * (1 - .55 * i / 4) * r.uniform(.5, .68), k - 1)
     go(x, y, angle, length, width, depth); return limbs, np.array(tips)
+
+
+def crown(r, x, y, w, h, n=26, size=.20, lean=0.):
+    """木の茂みの球の並び（s.lumps に渡す）。(x, y):茂みの中心 w, h:全体の幅と高さ。左右で量が違い、輪郭に大小の出入りがある"""
+    o = []; k = r.uniform(.8, 1.2, 5); ph = r.uniform(0, 6.28, 5)
+    for i in range(n):
+        a = i * 2.39996 + r.normal(0, .3); q = math.sqrt((i + .5) / n); e = 1 + .16 * sum(k[j] * math.sin((j + 2) * a + ph[j]) / (j + 1.5) for j in range(5)); u, v = q * math.cos(a) * e, q * math.sin(a) * e
+        R = size * r.uniform(.65, 1.35) * (1.15 - .45 * q); o.append((x + u * w * .42 + lean * v * h * .3, y + v * h * .40, R * w * r.uniform(.95, 1.35), R * w * r.uniform(.70, .95), (1 - q) * w * .22 + v * w * .10))
+    return o
+
+
+def limbs(r, x, base, balls, w, fork=.45, sway=.06):
+    """幹と、茂みの球へ伸びる枝（s.branch に渡す）。(x, base):根元 w:根元の太さ fork:枝分かれが始まる高さ（茂みの下端までの割合）"""
+    B = np.array([b[:2] for b in balls], float); cx, cy = B.mean(0); low = B[:, 1].max(); y0 = base - (base - low) * fork - (low - cy) * .2; k = r.normal(0, sway, 3) * (base - cy); T = smooth([(x, base), (x + k[0] * .5, (base * 2 + y0) / 3), (x + k[1], y0), ((x + 2 * cx) / 3 + k[2], (y0 + cy) / 2), (cx, cy - (low - cy) * .5)], 8); o = [(T, w, w * .16)]
+    for b in B[np.argsort(-B[:, 1])][::2]:
+        j = int(np.clip(len(T) * (.42 + .5 * (low - b[1]) / max(low - B[:, 1].min(), 1)), 6, len(T) - 3)); p = T[j]; m = (p + b) / 2 + (r.normal(0, 8), abs(b[0] - p[0]) * .16); o.append(([tuple(p), tuple(m), tuple(b)], w * (.42 - .26 * j / len(T)), w * .06))
+    return o

@@ -4,9 +4,12 @@
 s = Sheet(1000, 800, seed, Z); r = s.r
 s.paint(ramp(600, 80, s.y + 80 * s.noise(240)), 'wash', bloom=6, cerulean=.4, cobalt=.15)   # 空。bloom は水滴の跡の数
 m = s.mask(blob(r, 500, 420, 150, rough=.05)); sh = s.form(m)                               # 形と丸みの陰
-s.paint(s.cast(m), 'wet', blur=3, cobalt=.25, violet=.2)                     # 落ち影
-s.paint(m, over=True, yellow=.5 * (1 - sh), orange=.5 + .3 * sh, red=.4 * sh)                          # 下を白へ戻し、光から影へ一度に塗る
+s.pencil(s.trace(m, keep=.85))                                                              # 鉛筆の当たり。薄い絵の具の下に透ける
+s.paint(s.cast(m), layers=2, cobalt=.25, violet=.15, sienna=.15)                            # 落ち影: 輪郭をはっきり
+s.paint(m, over=True, yellow=.5 * (1 - sh), orange=.5 + .3 * sh, red=.4 * sh)               # 下を白へ戻し、光から影へ一度に塗る
 s.paint(m * ramp(.45, .95, sh), 'wet', blur=2, inside=m, violet=.2, madder=.15)             # 影。中はぼかし、輪郭は保つ
+s.paint(m & (sh > .6), layers=2, madder=.15, green=.06); s.blot(m * ramp(.4, .1, sh), .5)   # 乾いてから影の段を1つ、光の側は拭き取る
+s.pencil(s.trace(m, keep=.3)); return s.margin()                                            # over=True で消えた線を少し戻す。余白を残して終わる
 ```
 
 | 塗り方 | 使いどころ |
@@ -18,10 +21,18 @@ s.paint(m * ramp(.45, .95, sh), 'wet', blur=2, inside=m, violet=.2, madder=.15) 
 | `'dab'` / `'soft'` | 点・細い線 / 流さず式どおりに置く（筋・鱗・小さなぼかし影） |
 
 `paint` の追加引数:
+- `layers=2〜4` **塗り重ねる。** 1層目が乾いてから、太い筆の数画を重ねた段と、乾いた縁が形の中に残る。広い面・木立・岩・山・落ち影に。`dirn` で筆の向き（ラジアン）
+- `ragged=0〜1` 輪郭の所々で、紙の目が白く残るかすれた縁になる。木立・岩・地面・背景の筆の端に
 - `into=dict(m=形, at=.3, 絵の具=濃さ)` **乾く前に別の色を差す**。`at` が小さいほど広がり、`.6` 以上でほぼ留まる。列にすれば何度でも。葉のかたまり・野原・岩は、塗り重ねるよりこれ1回の方が澄む。緑に黄や青など、近い色を選ぶ
 - `over=True` 下の絵を紙の白へ戻してから塗る。手前に重なる物すべてに付ける
 - `inside=形`（外へ出さない）`hide=.9`（透過で下を隠す）`gran`（粒の強さ）`vary`（むら）`edge`（縁の溜まり）`spread` `steps` `evap`（乾く速さ）`coarse`（計算の粗さ。1で最も細かい）
 - `s.lift(m, 量)` 紙の白へ戻す
+
+絵の具を塗る以外の手:
+- `s.pencil(線の列, dark=.85, w=1.35)` 鉛筆。`s.trace(m)` を渡すと形の当たりになる。`over=True` で塗ると下の線は消える
+- `s.blot(m, .45, size=16)` 生乾きを押さえて吸い取った、まだらな明るみ。花びら・果実の光の側、雲、岩
+- `s.scrape(線の列, 2, .8)` 小刀で引っかいた白い線。光る草、水のきらめき、枝
+- `s.margin(22)` 画面のまわりに塗り残しの余白。最後に呼ぶ。Webの背景など、端まで要る絵には使わない
 
 ## 濃さは5段階で考える
 
@@ -59,6 +70,7 @@ for p, k in G:
 - **影を固いしきい値で切るとアニメ塗りになる。** `m * ramp(.45, .95, sh)` を `'wet', inside=m` で。
 - **影は黒で作らない。** `violet` `ultra` `madder` を重ねる。暗い茶は `sienna`+`ultra`。
 - **広く濃い塗りは粒がざらつく。** 水面や暗い背景は `gran=.15`。
+- **全部をぼかすとエアブラシに見える。** `'wet'` は空・もや・奥の物・影の内側だけに。木立や落ち影は `layers` と `ragged` で、筆の形が見えるように。
 - **全部をくっきり塗ると地図のようになる。** 奥を `wet`、手前を `glaze`、いちばん手前に `dry`。
 
 ## Webで使うとき

@@ -16,10 +16,11 @@ def scene(seed=1, Z=None):
                 v = r.uniform(.15, 1.25); p, core = flower(r, ex, ey, R, (math.cos(a) * (1.25 - v), math.sin(a) * (1.1 - v), v)); cores.append(core); c = r.choice([.03, .06, .11, .2])
             parts += p; tone += [c] * len(p)
     f = s.parts(parts, gap=2.3); F = f.mask.astype('float32')
-    # 空と、湿った紙に置いた奥の花。手前の花は白く抜く
+    # 鉛筆の当たり。空と、湿った紙に置いた奥の花。手前の花は白く抜く
+    s.pencil(s.trace(f, keep=.4, piece=(30, 90)), .6, 1.1)
     back = s.mask(*[p['P'] for x, y, n in spots for _ in range(n) for p in flower(r, x + r.normal(0, 60), y + 30 + r.normal(0, 50), r.uniform(36, 54), (r.normal(0, .6), .3, 1))[0]], wobble=0); near = s.blur(F, 14)
     sky = ramp(620, 60, s.y + 90 * s.noise(260)); s.paint(sky, 'wash', bloom=8, cerulean=.42 * ramp(-1.3, 1.5, s.noise(240)) * (1 - .8 * near), cobalt=.24 * ramp(-.2, 2, s.noise(190)) * (1 - .7 * near)); s.lift(back, .5).lift(s.blur(f.mask, .8), .82)
-    s.paint(back & ~f.mask, 'wet', blur=5, rose=.24, violet=.07 * ramp(-.5, 1.5, s.noise(120)))
+    s.paint(s.fade(back, ramp(-.3, .4, s.noise(70)), 9) * ~f.mask, ragged=.5, rose=.17, coral=.05, violet=.07 * ramp(-.5, 1.5, s.noise(120)))
     # 花びら: 付け根を濃く、縁は乾いて溜まる
     c = f.pick(tone) * (1 + f.pick(r.normal(0, .3, f.n))) + f.pick(r.uniform(.06, .32, f.n)) * np.exp(-(f.u / .3)**2); s.paint(f.mask, rose=c.clip(.012), coral=c * .2, violet=.03 * f.pick(r.uniform(0, 1, f.n)))
     s.paint(f.mask & (s.noise(54, 1) + .9 * np.abs(f.v) - .35 * f.u > .75), rose=.08, violet=.03)

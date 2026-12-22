@@ -5,6 +5,7 @@
 """
 import math
 import os
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -34,6 +35,12 @@ class Parts:
             p = 40; B = (slice(max(0, ys[0] - p), ys[-1] + p), slice(max(0, xs[0] - p), xs[-1] + p)); d, (i, j) = edt(~m[B], return_indices=True); U[B], V[B] = np.where(d < p, u[B][i, j], 0), np.where(d < p, v[B][i, j], 0)
         s.ids, s.u, s.v, s.mask, s.n = ids, U, V, m, int(ids.max())   # u:付け根0→先端1  v:中心線からの左右（parts は長さ比、ribbon は端が±1）
 
+    def __array__(s, dtype=None, copy=None): return s.mask.astype(dtype or bool)      # 形としても使える: lift(f)  f & m  ~f  f | g
+    def __and__(s, m): return s.mask & np.asarray(m)
+    def __or__(s, m): return s.mask | np.asarray(m)
+    def __invert__(s): return ~s.mask
+    __rand__, __ror__ = __and__, __or__
+
     def pick(s, values):
         """部品ごとの値を画素へ広げる（値は部品の並び順）"""
         return np.concatenate([[0], np.asarray(values, 'float32')]).astype('float32')[s.ids]
@@ -41,11 +48,18 @@ class Parts:
 
 class Base:
     """1枚の画面。論理座標 s.x s.y、乱数 s.r、形をつくる関数を持つ"""
+    shake = (1.4, 12)     # 手の震えの大きさと間隔（mask の既定値）
 
     def __init__(s, w, h, seed=1, Z=None):
         s.Z = float(Z or os.environ.get('WC_Z', 1.4)); s.lw, s.lh = w, h
-        s.w, s.h = int(w * s.Z), int(h * s.Z); s.r = np.random.default_rng(seed); s._seed, s._calls, s._inner = seed, 0, 0
+        s.w, s.h = int(w * s.Z), int(h * s.Z); s.r = np.random.default_rng(seed); s._seed, s._calls, s._inner = seed, 0, 0; s.hints = []
         yy, xx = np.mgrid[0:s.h, 0:s.w].astype('float32'); s.x, s.y = xx / s.Z, yy / s.Z      # 論理座標の画像
+
+    def hint(s, text):
+        """描き方の注意を、場面ファイルの行番号つきで控える。render.py が下描きのたびに知らせる"""
+        f = sys._getframe(1); here = os.path.dirname(os.path.abspath(__file__))
+        while f and os.path.dirname(os.path.abspath(f.f_code.co_filename)) == here: f = f.f_back
+        s.hints.append((f.f_lineno if f else 0, text))
 
     def noise(s, size, octaves=3, gain=.5, _shape=None):
         """なめらかなむら。平均0・分散1、size は模様の大きさ。(横, 縦) で渡すと細長いむら（木目・水面の流れ）。
@@ -74,8 +88,9 @@ class Base:
         dy, dx = s.noise(size) * amount * s.Z, s.noise(size) * amount * s.Z; yy, xx = np.mgrid[0:s.h, 0:s.w].astype('float32')
         return map_coordinates(np.asarray(m, 'float32'), [yy + dy, xx + dx], order=1, mode='nearest') > .5
 
-    def mask(s, *polys, wobble=1.4, size=12):
-        """多角形（点の列）を塗りの形にする"""
+    def mask(s, *polys, wobble=None, size=None):
+        """多角形（点の列）を塗りの形にする。wobble: 手の震え（省くと画材に合った量）"""
+        wobble, size = s.shake[0] if wobble is None else wobble, size or s.shake[1]
         im, d = s._canvas()
         for P in polys: d.polygon(s._pt(P), fill=255)
         m = np.asarray(im) > 127; return s.wobble(m, wobble, size) if wobble else m
@@ -89,10 +104,10 @@ class Base:
         m = np.asarray(im) > 127; return s.wobble(m, wobble) if wobble else m
 
     def dabs(s, xy, size=5., vary=.45, flat=.8, clip=3.):
-        """筆先で置いた点々。大きさは対数正規（小さい点が多く、たまに大きい）"""
-        im, d = s._canvas(); q = np.linspace(0, 2 * np.pi, 8, endpoint=False)
-        for x, y in np.asarray(xy, float):
-            R = size * min(clip, math.exp(s.r.normal(0, vary))); k = R * (1 + s.r.normal(0, .2, 8)); a = s.r.uniform(-.6, .6); t = q + s.r.uniform(0, 1)
+        """筆先で置いた点々。大きさは対数正規（小さい点が多く、たまに大きい）。size は点ごとの列でもよい（手前ほど大きく、など）"""
+        im, d = s._canvas(); q = np.linspace(0, 2 * np.pi, 8, endpoint=False); xy = np.asarray(xy, float).reshape(-1, 2)
+        for (x, y), z in zip(xy, np.broadcast_to(np.asarray(size, float), len(xy))):
+            R = float(z) * min(clip, math.exp(s.r.normal(0, vary))); k = R * (1 + s.r.normal(0, .2, 8)); a = s.r.uniform(-.6, .6); t = q + s.r.uniform(0, 1)
             U, V = np.cos(t) * k, np.sin(t) * k * flat
             d.polygon(s._pt(smooth(np.stack([x + U * math.cos(a) - V * math.sin(a), y + U * math.sin(a) + V * math.cos(a)], 1), 4, True)), fill=255)
         return np.asarray(im) > 127
@@ -154,6 +169,25 @@ class Base:
         """形の縁からの距離（論理px）をなめらかにしたもの。形に沿う筋・彫り跡・木目の座標に使う"""
         d = edt(np.asarray(m.mask if isinstance(m, Parts) else m) > .5); return gaussian_filter(d, max(1., d.max() * .10)).astype('float32') / s.Z
 
+    def trace(s, m, keep=.8, piece=(60, 240), off=2.6, over=.12):
+        """形の輪郭を、手で引いた線の列にする（鉛筆の下描き・描き起こしの輪郭・筆の線に）。数画に分かれ、所々とぎれ、少しずれて行き過ぎる。
+        keep: 線を引く割合  piece: 一画の長さの範囲  off: 形からのずれ  over: 行き過ぎる割合。Parts は部品ごとに引く"""
+        I = m.ids if isinstance(m, Parts) else label(np.asarray(m) > .5)[0]; r = np.random.default_rng([s._seed, 12, s._calls]); s._calls += 1; out = []; k = max(1, int(round(s.Z)))
+        for i, b in enumerate(find_objects(I), 1):
+            if b is None: continue
+            q = gaussian_filter(np.pad(I[b][::k, ::k] == i, 4).astype('float32'), .8) > .5; J, n = label(q)
+            if not n: continue
+            C = _boundary(J == np.bincount(J.ravel())[1:].argmax() + 1)
+            if len(C) < 12: continue
+            C = (C - 4.5) * k / s.Z + (b[1].start / s.Z, b[0].start / s.Z); C = np.stack([gaussian_filter(C[:, j], 1.6 / k * s.Z, mode='wrap') for j in (0, 1)], 1); l = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.concatenate([C, C[:1]]), axis=0).T))]); T = l[-1]; C = np.concatenate([C, C[:1]]); a = r.uniform(0, T); end = a + T
+            while a < end:
+                L = min(r.uniform(*piece), T * .9)
+                if r.random() < keep:
+                    t = np.linspace(a - L * over * r.random(), a + L * (1 + over * r.random()), max(4, int(L / 5))) % T; n_ = len(t); d = r.normal(0, off, 2)[None] + np.cumsum(r.normal(0, off * .12, (n_, 2)), 0)
+                    out.append(np.stack([np.interp(t, l, C[:, 0]), np.interp(t, l, C[:, 1])], 1) + d)
+                a += L
+        return out
+
     def fade(s, m, where, size=16):
         """縁を部分的に消す。where が 1 の所は溶け、0 の所はくっきり残る（硬い縁・柔らかい縁・消える縁を1つの形の中で混ぜる）"""
         m = np.asarray(m, 'float32'); w = np.clip(np.asarray(where, 'float32'), 0, 1); return m * (1 - w) + np.minimum(1, s.blur(m, size) * ramp(0, .35, s.blur(m, size * .5))) * w
@@ -180,6 +214,24 @@ class Base:
             o[b] += (gaussian_filter(c, g) / np.maximum(gaussian_filter(q.astype('float32'), g), .05) * q)[1:-1, 1:-1]                    # 細長い形の中心に折れ目を出さない
         return np.clip(o, 0, 1)
 
+    def lumps(s, balls, rough=.30, size=11, light=(-.55, -.65, .5)):
+        """もこもこした塊（木の葉・茂み・雲・花の群れ・岩）を、球の集まりとして光を当てる。balls=(x, y, 横半径, 縦半径, 手前へ出る量) の列。
+        戻り値 (形, 陰0明〜1暗)。1つずつの球が光の側と影の側を持ち、下の球ほど暗い。rough: 縁の崩れ size: 葉の大きさ"""
+        zb = np.full((s.h, s.w), -1e9, 'float32'); sh = np.zeros((s.h, s.w), 'float32'); L = np.array(light, float); L /= np.linalg.norm(L); n = s.noise(size, 3, .7) * rough + s.noise(size * 3.4, 2) * rough * .7; Y = [b[1] for b in balls]; top, bot = min(Y), max(Y) + 1e-3
+        for x, y, a, b, z in balls:
+            B = (slice(max(0, int((y - b * 1.7) * s.Z)), max(0, int((y + b * 1.7) * s.Z))), slice(max(0, int((x - a * 1.7) * s.Z)), max(0, int((x + a * 1.7) * s.Z)))); u, v = (s.x[B] - x) / a, (s.y[B] - y) / b
+            if not u.size: continue
+            q = 1 - u * u - v * v + n[B]; w = np.sqrt(np.clip(q, 0, 1.4)); d = z + w * min(a, b); k = (q > 0) & (d > zb[B]); l = np.sqrt(u * u + v * v + w * w) + 1e-3
+            t = np.clip(.62 - .60 * (u * L[0] + v * L[1] + w * L[2]) / l + .20 * (y - top) / (bot - top) + .16 * n[B], 0, 1); zb[B] = np.where(k, d, zb[B]); sh[B] = np.where(k, t, sh[B])
+        return zb > -1e8, sh
+
+    def values(s, tone, cuts=(.42, .68), size=5, area=60, of=None):
+        """明暗の画像を、画家が目を細めて見るように、少ない段の大きな形へまとめる。戻り値は cuts ごとの形（濃い所ほど内側）。
+        size: まとめる細かさ（大きいほど単純） area: これより小さい切れ端は捨てる of: この形の中だけ"""
+        t = s.blur(tone, size) if of is None else s.blur(tone * of, size) / np.maximum(s.blur(of, size), .05); t = t + .05 * s.noise(size * 2.2, 2); o = []
+        for c in cuts: m = (t > c) if of is None else (t > c) & np.asarray(of, bool); m = s.tidy(m, area); m = ~s.tidy(~m, area); o.append(m)
+        return o
+
     def tidy(s, m, area=120, inside=None):
         """小さな切れ端を消す。inside を渡すと、その中に浮かぶ断片だけ残す"""
         I, n = label(m); z = np.bincount(I.ravel()); z[0] = 0
@@ -193,6 +245,19 @@ class Base:
         im = s.image(**kw); width = width or s.lw; size = (int(width), round(width * s.lh / s.lw))
         if im.size != size: im = im.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA') if im.mode == 'RGBA' else im.resize(size, Image.LANCZOS)
         im.save(path, **(dict(quality=quality, alpha_quality=60, method=6) if str(path).endswith('.webp') else dict(optimize=True))); print(path, *im.size, os.path.getsize(path) // 1024, 'KB'); return s
+
+
+def _boundary(q):
+    """形の外側の輪郭を一周する点の列（画素の境目の辺をつなぐ）"""
+    nx = {}
+    for (dy, dx), (a, b), (c, d) in (((-1, 0), (0, 0), (1, 0)), ((0, 1), (1, 0), (1, 1)), ((1, 0), (1, 1), (0, 1)), ((0, -1), (0, 1), (0, 0))):
+        ys, xs = np.nonzero(q & ~np.roll(q, (-dy, -dx), (0, 1)))
+        for y, x in zip(ys.tolist(), xs.tolist()): nx.setdefault((x + a, y + b), []).append((x + c, y + d))
+    st = p = min(nx, key=lambda t: (t[1], t[0])); o = []
+    while nx.get(p):
+        o.append(p); p = nx[p].pop()
+        if p == st: break
+    return np.array(o, float)
 
 
 def smooth(P, k=6, closed=False):

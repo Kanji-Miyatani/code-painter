@@ -13,8 +13,8 @@ def scene(seed=1, Z=None):
     # 海: 横の筆。奥は細く、手前は大きく。照り返しは太陽の真下だけ
     path = np.exp(-((s.x - sun[0]) / (46 + .42 * (s.y - hz).clip(0)))**2); near = ramp(hz, 800, s.y); band = .5 + .5 * np.clip(s.noise((230, 13)), -1, 1)
     s.paint(s.y > hz, size=20, flow=0., teal=.5 + .3 * band, ultra=.55 + .5 * near, violet=.28, white=.35 * (1 - near) + .16 * band, coral=.55 * path)
-    s.paint(s.y > hz + 90, size=34, flow=.05 * s.noise(120), cover=.7, teal=.6, ultra=.65, green=.25 * near, white=.30 * band, violet=.2)
-    y = hz + 8 + 360 * r.random(210)**1.5; x = sun[0] + r.normal(0, 1, 210) * (20 + .30 * (y - hz)); k = (y - hz) / 370; s.touch([[(a - l, b), (a, b + r.normal(0, 1.5)), (a + l, b)] for a, b, l in zip(x, y, r.uniform(8, 20, 210) * (.6 + 1.8 * k))], 4 + 9 * k, 'knife', load=.95, broken=.12, white=1, yellow=.5 + .3 * k.mean(), orange=.15 + .5 * ramp(20, 150, np.abs(s.x - sun[0])))
+    s.paint(s.y > hz + 60, size=17, flow=.05 * s.noise(120), length=5.5, cover=.8, teal=.6, ultra=.65, green=.25 * near, white=.34 * band, violet=.2, coral=.35 * path); s.paint((s.y > hz + 8) & (band > .55), 'dry', size=9, length=7, flow=.03 * s.noise(90), cover=.45, cerulean=.7, white=.5, violet=.3, coral=.8 * path)
+    y = hz + 8 + 360 * r.random(330)**1.5; x = sun[0] + r.normal(0, 1, 330) * (16 + .24 * (y - hz)); k = (y - hz) / 370; s.touch([[(a - l, b), (a, b + r.normal(0, 1.5)), (a + l, b)] for a, b, l in zip(x, y, np.exp(r.normal(2.5, .5, 330)) * (.6 + 1.5 * k))], (2.6 + 5.5 * k) * np.exp(r.normal(0, .3, 330)), load=.8, broken=.12, dryout=1.1, white=1, yellow=.5 + .3 * k.mean(), orange=.15 + .5 * ramp(20, 150, np.abs(s.x - sun[0])))
     # 岩: 暗部は薄く、太陽側の縁だけ厚く
     x = np.linspace(-20, 440, 40); j = lambda q: q * (1 + np.convolve(r.normal(0, .22, 46), np.ones(7) / 7, 'valid')); x2 = np.linspace(980, 1220, 40)
     rk = s.mask(np.concatenate([np.stack([x, 806 - j(215 * ((440 - x) / 460)**.62)], 1), [(-20, 830)]]), np.concatenate([np.stack([x2, 806 - j(120 * ((x2 - 980) / 240)**.6)], 1), [(1220, 830)]]), wobble=3); e = np.clip(np.gradient(s.blur(rk, 5), axis=0) * 60, 0, 1)

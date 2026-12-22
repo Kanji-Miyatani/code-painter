@@ -2,47 +2,76 @@
 
 **画像生成AIを使わず、短いコードだけで絵を描く** Claude 用スキル。水彩画・油絵・木版画に対応します。
 
-水と顔料が紙の上で乾く様子、筆の毛が絵の具を引きずる跡、版木の木目とずれを、画材ごとに計算します。だから、にじみも筆跡もぼかしも、描き込まなくても出てきます。画材別の見本10枚は、どれも20〜34行（1行は長め、2〜5KB）の Python です。
+**カメラと太陽を1つ決めてから描く**ので、遠近・影・立体感がそろいます。そのうえで、水と顔料が紙の上で乾く様子、筆の毛が絵の具を引きずる跡、版木の木目とずれを、画材ごとに計算します。画材別の見本10枚は、どれも21〜44行（1行は長め）の Python です。
 
-*An agent skill that paints watercolors, oil paintings and woodblock prints with short Python scenes (the ten samples by medium are 20–34 longish lines, 2–5 KB each). No image-generation model, no stock assets: small simulations of pigment in water, bristles dragging wet paint, and carved blocks on washi do the work.*
-
-## 頼み方と出力例
-
-ふつうの言葉で頼むだけです。下の5枚は、このスキルを持たせたエージェントに、依頼文と保存場所などの作業条件だけを渡して描かせたものです。
+*An agent skill that paints watercolors, oil paintings and woodblock prints with short Python scenes. One camera and one sun set the perspective, light and shadows; small simulations of pigment in water, bristles dragging wet paint, and carved blocks on washi do the rest. No image-generation model, no stock assets.*
 
 | | |
 |---|---|
-| ![雨の太鼓橋](examples/gallery/woodblock_bridge.webp) | ![朝顔](examples/gallery/watercolor_morning_glory.webp) |
-| 「雨の日の太鼓橋と傘をさした人の、浮世絵風の多色摺り木版画」<br>[コード 72行](examples/gallery/woodblock_bridge.py) | 「朝顔の水彩画を描いて。サイトの背景に使うので、文字を載せる余白もほしい」<br>[コード 55行](examples/gallery/watercolor_morning_glory.py) |
+| ![丘の家](examples/watercolor_farmhouse.webp) | ![山と湖](examples/watercolor_mountains.webp) |
+| ![夕方の海](examples/oil_sea.webp) | ![月夜の入江](examples/woodblock_moon.webp) |
 
-| | | |
-|---|---|---|
-| ![ひまわり](examples/gallery/oil_sunflowers.webp) | ![五重塔](examples/gallery/woodblock_pagoda.webp) | ![洋梨](examples/gallery/oil_pears.webp) |
-| 「青い花瓶に生けたひまわり3輪の油絵」<br>[コード 61行](examples/gallery/oil_sunflowers.py) | 「雪の日の五重塔を、浮世絵風の木版画で描いて」<br>[コード 117行](examples/gallery/woodblock_pagoda.py) | 「窓辺に置いた洋梨3つの油絵を描いて」<br>[コード 31行](examples/gallery/oil_pears.py) |
+## モデルごとの出力
 
-エージェントが書いたコードには手を加えず、画像だけを最新版で描き直しています。依頼文では大きさと形式（WebP）も指定しました。出来は毎回同じではありません。朝顔・洋梨・五重塔は、スキルを直しながら2〜3回描かせた最後の1枚です。
+同じ依頼文を、3つのモデルに1回ずつ描かせた結果です。人の手直しは入れていません。画像の下のリンクから、モデルが書いたコードをそのまま読めます。
 
-ここから下は、画材ごとの見本です。スキルは、題材の近い1つを読んで参考にします。
+### 「夏の海辺の、丘の上に立つ灯台を水彩画で描いて」
 
-## 水彩
+| Haiku | Sonnet | Opus |
+|:---:|:---:|:---:|
+| <img src="examples/models/lighthouse_haiku.webp" width="270" alt="灯台（Haiku）"> | <img src="examples/models/lighthouse_sonnet.webp" width="270" alt="灯台（Sonnet）"> | <img src="examples/models/lighthouse_opus.webp" width="270" alt="灯台（Opus）"> |
+| [コード 53行・3.8KB](examples/models/lighthouse_haiku.py)、5回描画 | [コード 136行・9.7KB](examples/models/lighthouse_sonnet.py)、4回描画 | [コード 69行・11.2KB](examples/models/lighthouse_opus.py)、5回描画 |
+
+### 「窓辺に置いた青い水差しと赤い林檎を油絵で描いて」
+
+| Haiku | Sonnet | Opus |
+|:---:|:---:|:---:|
+| <img src="examples/models/jug_haiku.webp" width="270" alt="水差しと林檎（Haiku）"> | <img src="examples/models/jug_sonnet.webp" width="270" alt="水差しと林檎（Sonnet）"> | <img src="examples/models/jug_opus.webp" width="270" alt="水差しと林檎（Opus）"> |
+| [コード 40行・3.2KB](examples/models/jug_haiku.py)、3回描画 | [コード 87行・7.1KB](examples/models/jug_sonnet.py)、4回描画 | [コード 56行・10.0KB](examples/models/jug_opus.py)、6回描画 |
+
+### 「雪の降る日の五重塔を、浮世絵風の木版画で描いて」
+
+| Haiku | Sonnet | Opus |
+|:---:|:---:|:---:|
+| <img src="examples/models/pagoda_haiku.webp" width="270" alt="五重塔（Haiku）"> | <img src="examples/models/pagoda_sonnet.webp" width="270" alt="五重塔（Sonnet）"> | <img src="examples/models/pagoda_opus.webp" width="270" alt="五重塔（Opus）"> |
+| [コード 45行・2.9KB](examples/models/pagoda_haiku.py)、3回描画 | [コード 179行・13.5KB](examples/models/pagoda_sonnet.py)、3回描画 | [コード 67行・13.2KB](examples/models/pagoda_opus.py)、4回描画 |
+
+### 比べてわかること
+
+| | Haiku | Sonnet | Opus |
+|---|---|---|---|
+| 3枚にかかった時間 | 約10分 | 約17分 | 約31分 |
+| コードの合計 | 10KB | 30KB | 34KB |
+| 絵の違い | 形は単純で、物が少ない。塔は平らな正面向き | 物が多く、細部まで描く。塔は正面向き | 塔を斜めから立体で組み、影の落ち方まで計算する |
+| 向きそうな場面 | 小さなカット、色や構図の案出し | 記事やサイトの挿絵 | 絵を主役として見せるとき |
+
+- 1題につき1回だけの結果です。同じモデルでも、毎回この出来になるとは限りません。
+- 時間は、3つのモデルを4コアの1台で同時に動かしたときの値です。単独で動かす場合とは変わります。「回描画」は、下描きから仕上げまでに描くコマンドを動かした回数で、エラーで止まった回も含みます。
+- 描かせた後に、下の空が塔に透ける不具合と木版の遅さを道具側で直しました。画像は、モデルが書いたコードを変えずに、いまの版で描き直したものです。目立って変わったのは、塔が白くなった Haiku の灯台です。
+
+## 画材ごとの見本
+
+スキルは、題材の近い1つを読んで参考にします。
+
+### 水彩
 
 | | |
 |---|---|
 | ![丘の家](examples/watercolor_farmhouse.webp) | ![桜の枝](examples/watercolor_cherry_branch.webp) |
 | [`watercolor_farmhouse.py`](examples/watercolor_farmhouse.py) | [`watercolor_cherry_branch.py`](examples/watercolor_cherry_branch.py) |
-| ![朝もやの湖](examples/watercolor_mountains.webp) | ![金魚](examples/watercolor_goldfish.webp) |
+| ![山と湖](examples/watercolor_mountains.webp) | ![金魚](examples/watercolor_goldfish.webp) |
 | [`watercolor_mountains.py`](examples/watercolor_mountains.py) | [`watercolor_goldfish.py`](examples/watercolor_goldfish.py) |
 | ![柿](examples/watercolor_persimmons.webp) | ![満開の木](examples/watercolor_cherry_tree.webp) |
 | [`watercolor_persimmons.py`](examples/watercolor_persimmons.py) | [`watercolor_cherry_tree.py`](examples/watercolor_cherry_tree.py) |
 
-## 油絵
+### 油絵
 
 | | |
 |---|---|
 | ![レモンと青い壺](examples/oil_lemons.webp) | ![夕方の海](examples/oil_sea.webp) |
 | [`oil_lemons.py`](examples/oil_lemons.py) | [`oil_sea.py`](examples/oil_sea.py) |
 
-## 木版画
+### 木版画
 
 | | |
 |---|---|
@@ -81,37 +110,45 @@ def scene(seed=1, Z=None):
     return s
 ```
 
-形を作る関数と絵の具の名前は、3つの画材で共通です。
+形を作る関数と絵の具の名前は、3つの画材で共通です。描くたびに、直した方がよい所が `講評 24行目: …` のように表示されます。
 
 ## ふつうの「○○風」と違うところ
 
 「水彩風に」「油絵風に」と頼むと、たいていは図形にぼかしとノイズをかけたコードになります。ここでは次のように作っています。
 
-**共通**
-1. **輪郭だけから丸みの陰を作る** — 立体を定義せずに、果物や石へ量感を付ける
-2. **曲がった形にも座標を敷く** — 魚の胴や尾に沿った座標を作り、鱗やひれの筋を1本の式で描く
-3. **花を立体で組んで投影する** — 横向きもつぼみも同じ関数から出て、同じ形が並ばない
-4. **倍率を変えても構図が変わらない乱数** — 小さい下描きで選んだ番号が、そのまま仕上げになる
-5. **目を細めて見る代わりの明暗図** — 色に惑わされず、5段階の明暗だけで構図の強さを確かめる
+**デッサン（3画材に共通）**
+1. **絵の前に、カメラと太陽を1つ置く** — 家・道・柵・影をメートルで決めて画面へ写すので、遠近と光が食い違わない
+2. **山は高さの格子に光を当て、日陰の形を取り出す** — 雪山の尾根も岩の影も、線を引かずに出る
+3. **木・雲・満開の花は、球の集まりとして光を当てる** — 点を何千打っても出ない量感が、球30個で出る
+4. **明暗を、大きな形にまとめてから塗る** — 画家が目を細めて見る作業にあたり、CGの陰影に見えない
+5. **水差しや塔は回転体として作る** — 口の楕円、丸みに沿う縞、取っ手まで正しくつながる
+6. **花を立体で組んで投影し、魚は背骨の曲線に沿わせる** — 同じ形が並ばず、動きが出る
+
+**手で描いた跡（3画材に共通）**
+
+7. **形から、手の線を起こす** — 輪郭をとぎれさせ、少しずらす。塗りとの食い違いが、下描きの跡に見える
+8. **塗り残し・拭き取り・引っかき・画面の余白** — 描ききらない所を、道具として用意した
+9. **倍率を変えても構図が変わらない乱数** — 小さい下描きで選んだ番号が、そのまま仕上げになる
+10. **描き上がりを、行番号つきで自動講評する** — 線の透けや明暗の弱さを知らせるので、見落としが減る
 
 **水彩**
 
-6. **質感を描かず、乾かす** — 水の広がりと蒸発を計算し、縁の線やにじみを結果として出す
-7. **絵の具ごとに別々に運び、「光を吸う量」で足す** — 茶と青が乾く間に分かれ、何層重ねても紙の光が透ける
-8. **番号画像で、何百枚の花びらを1回で塗る** — 1pxほどの紙の白が水をせき止め、1枚ずつ別々に乾く
-9. **乾く前に別の色を差す** — 差す時機と濃さで、広がり方が変わる
+11. **質感を描かず、乾かす** — 水の広がりと蒸発を計算し、縁の線やにじみを結果として出す
+12. **絵の具ごとに別々に運び、「光を吸う量」で足す** — 茶と青が乾く間に分かれ、何層重ねても紙の光が透ける
+13. **番号画像で、何百枚の花びらを1回で塗る** — 1pxほどの紙の白が水をせき止め、1枚ずつ別々に乾く
+14. **塗り重ねを、太い筆の数画で作る** — 形の中に、筆を止めた乾いた縁が残る
 
 **油絵**
 
-10. **色の合っていない所にだけ、細い筆を入れる** — 描き込む所と省く所の差が、指示しなくても出る
-11. **毛ごとに色を持つ筆** — 進むほどかすれ、濡れた下の色を拾って筋になる
-12. **厚みを別に持ち、最後に光を当てる** — 明るい所ほど厚く、暗い所ほど薄い
+15. **色の合っていない所にだけ、細い筆を入れる** — 描き込む所と省く所の差が、指示しなくても出る
+16. **毛ごとに色を持ち、混ざりきらない筆** — 進むほどかすれて布目が出て、濡れた下の色を拾って筋になる
+17. **厚みを別に持ち、最後に光を当てる** — 明るい所ほど厚く、暗い所ほど薄い
 
 **木版**
 
-13. **1回の塗りを、版木1枚として扱う** — 木目とずれが版ごとに食い違い、刷り物らしくなる
-14. **墨線を形から起こす** — 塗りと線が必ず合い、太さは筆のように変わる
-15. **明暗を彫り跡の幅に変える** — 座標を変えるだけで、月の輪にも羽にも木の幹にもなる
+18. **1回の塗りを、版木1枚として扱う** — 木目とずれが版ごとに食い違い、刷り物らしくなる
+19. **墨線を形から起こす** — 塗りと線が必ず合い、太さは筆のように変わる
+20. **明暗を彫り跡の幅に変える** — 座標を変えるだけで、月の輪にも羽にも木の幹にもなる
 
 理由と詳しい仕組みは [`references/techniques.md`](references/techniques.md)、見た目の不具合と直し方は [`references/troubleshooting.md`](references/troubleshooting.md) にあります。
 
@@ -130,7 +167,7 @@ def scene(seed=1, Z=None):
 - **減るのは、書くコードと出力トークンです。** 入力は、呼び出しのたびに会話全体を読み直すため、手直しの往復が多いほど増えます。この計測では1回の呼び出しごとに約9万トークン以上を読み直しており、その大半は計測環境がもともと持つ文脈でした。
 - **料金が安くなるとは限りません。** 入力・キャッシュ・出力の単価と、往復の回数しだいです。
 - 絵の出来は、どちらも良好でした。スキルがないと描けない、というものではありません。
-- 題材1つ、各1回だけの計測で、ばらつきは調べていません。計測したのは公開前の版（水彩だけの頃）です。その後の変更を含めた計測と、油絵・木版での計測はしていません。金魚の見本は渡さずに計測しました。
+- 題材1つ、各1回だけの計測で、ばらつきは調べていません。計測したのは公開前の版（水彩だけの頃）です。その後、デッサンの道具を加えて説明書は長くなっており、いまの版では計測していません。金魚の見本は渡さずに計測しました。
 
 ## 苦手なこと
 
@@ -145,7 +182,7 @@ pip install -r requirements.txt pytest
 python -m pytest tests -q
 ```
 
-絵の具は `scripts/` の各画材ファイルの `PIGMENTS`、形は `scripts/shapes.py`、形を作る道具は `scripts/sheet.py`。見た目が変わる変更には、`examples/` の描き直しを添えてください。
+絵の具は `scripts/` の各画材ファイルの `PIGMENTS`、輪郭は `scripts/shapes.py`、カメラ・太陽・立体は `scripts/space.py`、形と陰の道具は `scripts/sheet.py`。見た目が変わる変更には、`examples/` の描き直しを添えてください。
 
 ## ライセンス
 
