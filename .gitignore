@@ -1,0 +1,6 @@
+__pycache__/
+*.nbi
+*.nbc
+*.tmp.png
+*.view.jpg
+.pytest_cache/
